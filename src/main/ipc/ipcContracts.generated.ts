@@ -239,6 +239,8 @@ export const IPC_ARG_CONTRACTS: Record<string, readonly ArgSpec[]> = {
   'localApp:describe': [{ kind: 'string', optional: false, nullable: false }],
   'localApp:isRunning': [{ kind: 'object', optional: false, nullable: false }],
   'localApp:launch': [{ kind: 'object', optional: false, nullable: false }],
+  'macFolders:restart': [{ kind: 'object', optional: false, nullable: true }],
+  'macFolders:show': [{ kind: 'object', optional: false, nullable: true }],
   'mail:archive': [{ kind: 'number', optional: false, nullable: false }],
   'mail:createCategory': [{ kind: 'string', optional: false, nullable: false }],
   'mail:get': [{ kind: 'number', optional: false, nullable: false }],

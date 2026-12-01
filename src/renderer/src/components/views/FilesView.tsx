@@ -44,6 +44,9 @@ import { confirmTrashWidgetFile } from '../../lib/widgetRemoval'
 import { fileEntryMenu, filesAreaMenu, isTextFieldTarget } from '../../lib/fileEntryMenu'
 import type { FileTypeFilter } from '../../stores/fileManager'
 import { filesUndoAction } from '../../lib/filesUndoScope'
+import FilesPlaceSwitch from '../macFolders/FilesPlaceSwitch'
+import MacFoldersHost from '../macFolders/MacFoldersHost'
+import { useMacFolders, useMacFoldersHere, wireMacFolders } from '../../stores/macFolders'
 
 const ENTRY_MIME = ENTRY_DRAG_MIME
 
@@ -107,7 +110,29 @@ function formatDate(ms: number): string {
   }
 }
 
+/**
+ * Files: Plexii's own files, or (on a Mac) Folders on this Mac, PlexiiLite's rooms on your own folders where they are
+ * (components/macFolders). The place is the switch beside the title; on Windows, Linux and the web there is one.
+ */
 export default function FilesView(): JSX.Element {
+  useEffect(() => wireMacFolders(), [])
+  const here = useMacFoldersHere()
+  const place = useMacFolders((s) => s.place)
+  if (here && place === 'mac') {
+    return (
+      <div data-testid="files-view" data-place="mac" className="h-full flex flex-col bg-[var(--surface-raised)]">
+        <div className="flex items-center gap-1 px-4 py-2 border-b border-[var(--edge-soft)]">
+          <h1 className="text-[15px] font-semibold text-[var(--ink-90)] mr-2">Files</h1>
+          <FilesPlaceSwitch />
+        </div>
+        <MacFoldersHost />
+      </div>
+    )
+  }
+  return <PlexiiFilesView />
+}
+
+function PlexiiFilesView(): JSX.Element {
   const store = useFileManagerStore()
   const goDocument = useViewStore((s) => s.goDocument)
   const goLiveFolder = useViewStore((s) => s.goLiveFolder)
@@ -460,6 +485,7 @@ function Toolbar({ onNewFolder, onAddFiles, onImportFolder, onAddDoc }: { onNewF
   return (
     <div className="flex items-center gap-1 px-4 py-2 border-b border-[var(--edge-soft)]">
       <h1 className="text-[15px] font-semibold text-[var(--ink-90)] mr-2">Files</h1>
+      <FilesPlaceSwitch />
       <button className={iconBtn} onClick={() => void undo()} disabled={!canUndo} title="Undo" data-testid="files-undo"><Icon name="undo" size={16} /></button>
       <button className={iconBtn} onClick={() => void redo()} disabled={!canRedo} title="Redo" data-testid="files-redo"><Icon name="redo" size={16} /></button>
       <span className="w-px h-5 bg-[var(--surface-sunken)] mx-1" />

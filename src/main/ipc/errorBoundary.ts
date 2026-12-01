@@ -98,6 +98,11 @@ export function installIpcErrorBoundary(): void {
     channel: string,
     listener: (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown
   ): void => {
+    // Folders on this Mac (macFolders.ts): PlexiiLite's file engine registers its own lite:* channels, each
+    // already behind the engine's boundary, which answers its folders page alone (never this renderer), denies
+    // what its list doesn't name, and reports and contains a throw. They pass through untouched: this sender
+    // rule would refuse the very page they serve.
+    if (channel.startsWith('lite:')) return original(channel, listener)
     const contract = IPC_ARG_CONTRACTS[channel]
     original(channel, async (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => {
       const senderUrl = event.senderFrame?.url ?? event.sender.getURL()

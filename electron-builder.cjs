@@ -90,6 +90,22 @@ if (!hasNotaryCreds && buildsMac) {
   console.warn('[electron-builder] SKIP_SIGNING_CHECK=1: building AD-HOC on purpose (not notarised).')
 }
 
+// Folders on this Mac: a Mac build must carry the pinned files host whole, and a Developer ID build its helper
+// signed by scripts/lite-files-host.mjs --sign (electron-builder leaves it alone: mac.signIgnore).
+function macFoldersSigningCheck() {
+  if (!buildsMac) return
+  const { spawnSync } = require('node:child_process')
+  const v = spawnSync(process.execPath, [require('node:path').join(__dirname, 'scripts', 'lite-files-host.mjs'), '--verify'], { encoding: 'utf8' })
+  if (v.status !== 0) throw new Error(`[electron-builder] Folders on this Mac: ${(v.stderr || v.stdout).trim()}`)
+  if (!hasNotaryCreds) return
+  const helper = require('node:path').join(__dirname, 'resources', 'lite-files-host', 'bin', 'plexiilite-helper')
+  const info = spawnSync('codesign', ['-dvv', helper], { encoding: 'utf8' }).stderr || ''
+  if (!/Authority=Developer ID Application/.test(info) || !/Timestamp=/.test(info)) {
+    throw new Error('[electron-builder] Folders on this Mac: sign the helper first (npm run lite-files-host:sign): a Developer ID build skips it')
+  }
+}
+macFoldersSigningCheck()
+
 const macSigning = hasNotaryCreds
   ? {
       hardenedRuntime: true,
@@ -329,6 +345,14 @@ module.exports = {
 
   mac: {
     category: 'public.app-category.productivity',
+    // Folders on this Mac (src/main/macFolders.ts): PlexiiLite's file engine, page and helper, built from the
+    // commit package.json pins (scripts/lite-files-host.mjs; checked whole before this config is used). Mac only:
+    // Windows and Linux builds carry none of it.
+    extraResources: [{ from: 'resources/lite-files-host', to: 'lite-files-host' }],
+    // The helper is signed by scripts/lite-files-host.mjs --sign, with NO entitlements; electron-builder would give it
+    // the app's (and sign a universal build's two halves apart). macFoldersSigningCheck below refuses a Developer ID
+    // build whose helper isn't signed that way.
+    signIgnore: ['lite-files-host/bin/plexiilite-helper$'],
     // Plexii brand icon (build/icon.icns, generated from the wordmark). Replaces
     // the default Electron icon in the dock, Finder, and the dmg.
     icon: 'build/icon.icns',

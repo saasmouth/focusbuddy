@@ -80,3 +80,6 @@ src/**/*.js
 # (the folder was removed from the repo earlier; deliveries such as the 23 Oct
 # icon revision are dropped there and filed into marketing/brand-assets).
 New Plexi Website/
+
+# PlexiiLite's file engine for Folders on this Mac, built from the pinned commit (scripts/lite-files-host.mjs): never committed.
+resources/lite-files-host/

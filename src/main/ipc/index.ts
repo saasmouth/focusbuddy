@@ -71,6 +71,8 @@ import {
   setDeskPopupBounds,
   setDeskPopupNativeMode
 } from '../deskPopups'
+import { coverMacFolders, hideMacFolders, macFoldersStatus, restartMacFolders, showMacFolders } from '../macFolders'
+import type { MacFoldersRect } from '@shared/macFolders'
 import type { PopupRect } from '@shared/deskPopup'
 import { getKeepSignedInState, logConnectedAppSignedOut, setKeepSignedIn } from '../sessionPersistence'
 import { detectPreviewBuild } from '../appMode'
@@ -3691,6 +3693,21 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('deskPopup:openExternal', (_e, id: string) => openDeskPopupExternally(id))
   ipcMain.handle('deskPopup:getMode', () => getDeskPopupMode())
   ipcMain.handle('deskPopup:setNativeMode', (_e, native: boolean) => setDeskPopupNativeMode(native))
+
+  // ── Folders on this Mac ──────────────────────────────────────────────────
+  // PlexiiLite's rooms and files on the person's own folders (macFolders.ts): Mac only ('unavailable' elsewhere).
+  // The Files door reports the slot it keeps for them; main places the folders' page over it, or hides it.
+  ipcMain.handle('macFolders:status', () => macFoldersStatus())
+  ipcMain.handle('macFolders:show', (e, rect: MacFoldersRect | null) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    return win ? showMacFolders(win, rect) : macFoldersStatus()
+  })
+  ipcMain.handle('macFolders:hide', () => hideMacFolders())
+  ipcMain.handle('macFolders:cover', () => coverMacFolders())
+  ipcMain.handle('macFolders:restart', (e, rect: MacFoldersRect | null) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    return win ? restartMacFolders(win, rect) : macFoldersStatus()
+  })
 
   // ── Connected-app sessions ───────────────────────────────────────────────
   // Settings → Advanced → "Keep connected apps signed in between launches"

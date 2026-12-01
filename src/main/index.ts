@@ -49,6 +49,7 @@ import { sweepDocumentChunks, sweepWidgetChunks, sweepChatChunks, sweepFileChunk
 import { sweepDocumentEnrichment, sweepDocumentMemory, sweepEmbeddings, setCoverageSink, signalCoverageChanged } from './ai/localAiSweeps'
 import { runDueReports } from './db/reports'
 import { installMainCrashHandlers, recordCrash } from './db/crashLog'
+import { askMacFoldersBeforeQuit, installMacFoldersFaultHook, isMacFoldersPage, macFoldersCommand, macFoldersQuitCheck, macFoldersSchemes, stopMacFoldersForQuit } from './macFolders'
 import { installIpcErrorBoundary } from './ipc/errorBoundary'
 import { startNotificationScheduler } from './notifications/scheduler'
 import { ACTIVE } from '../shared/productDomains'
@@ -58,6 +59,8 @@ import { ACTIVE } from '../shared/productDomains'
 // handlers only touch the DB when a crash actually fires, by which point it is
 // ready, so installing this early is safe.
 installMainCrashHandlers()
+// Folders on this Mac (macFolders.ts): an error of its engine's own stops it, and only it.
+installMacFoldersFaultHook()
 
 // Wrap every invoke handler registered from here on, so a handler that lets a
 // raw error escape cannot hand the renderer a database error, a filesystem
@@ -236,7 +239,10 @@ protocol.registerSchemesAsPrivileged([
       stream: false,
       bypassCSP: true
     }
-  }
+  },
+  // lite:// for Folders on this Mac (macFolders.ts), Mac only, from the files host's manifest: nothing of the engine
+  // loads here. It is served on the folders' own session alone.
+  ...macFoldersSchemes()
 ])
 
 const isDev = !app.isPackaged
@@ -382,6 +388,8 @@ function editAction(action: 'cut' | 'copy' | 'paste', win?: Electron.BaseWindow)
   // of the window the menu was used in.
   const wc = webContents.getFocusedWebContents() ?? BrowserWindow.getFocusedWindow()?.webContents ?? (win instanceof BrowserWindow ? win.webContents : undefined)
   if (!wc || wc.isDestroyed()) return
+  // Folders on this Mac copies and pastes files its own way (PlexiiLite's, from the paste event).
+  if (isMacFoldersPage(wc)) return void wc[action]()
   // Files copied in Finder paste as the files, not their names (pasteFiles.ts).
   if (action === 'paste') {
     void pasteInto(wc, { read: readPicked, mimeOf: mimeFromExt })
@@ -390,12 +398,21 @@ function editAction(action: 'cut' | 'copy' | 'paste', win?: Electron.BaseWindow)
   wc[action]()
 }
 
+function undoRedo(action: 'undo' | 'redo', win?: Electron.BaseWindow): void {
+  const wc = webContents.getFocusedWebContents() ?? BrowserWindow.getFocusedWindow()?.webContents ?? (win instanceof BrowserWindow ? win.webContents : undefined)
+  if (!wc || wc.isDestroyed()) return
+  if (isMacFoldersPage(wc) && macFoldersCommand(action)) return
+  wc[action]()
+}
+
 function editMenu(isMac: boolean): Electron.MenuItemConstructorOptions {
   return {
     label: 'Edit',
     submenu: [
-      { role: 'undo' },
-      { role: 'redo' },
+      // Undo and Redo as their roles do (the focused page undoes), except in Folders on this Mac, where they are its
+      // file Undo and Redo, as PlexiiLite's own menu sends them (macFolders.ts).
+      { label: 'Undo', accelerator: 'CommandOrControl+Z', click: (_item, win) => undoRedo('undo', win) },
+      { label: 'Redo', accelerator: 'Shift+CommandOrControl+Z', click: (_item, win) => undoRedo('redo', win) },
       { type: 'separator' },
       { label: 'Cut', accelerator: 'CommandOrControl+X', click: (_item, win) => editAction('cut', win) },
       { label: 'Copy', accelerator: 'CommandOrControl+C', click: (_item, win) => editAction('copy', win) },
@@ -1289,7 +1306,19 @@ app.on('window-all-closed', () => {
   }
 })
 
+// Folders on this Mac lets go of its watchers and lite:// as Plexii goes (macFolders.ts).
+app.on('will-quit', () => stopMacFoldersForQuit())
+
 app.on('before-quit', (event) => {
+  // Folders on this Mac: unsaved files in its editors are asked about first, in PlexiiLite's words; Cancel keeps
+  // Plexii open. Agreed once, the quit goes on from here.
+  if (macFoldersQuitCheck() === 'ask') {
+    event.preventDefault()
+    void askMacFoldersBeforeQuit().then((ok) => {
+      if (ok) app.quit()
+    })
+    return
+  }
   // Flush every browser and connected-app cookie store first, bounded so a
   // stuck store can never hold quitting hostage (sessionPersistence.ts). The
   // quit is deferred once, then re-issued; the second pass lands below.

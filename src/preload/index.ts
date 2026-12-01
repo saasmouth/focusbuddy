@@ -114,6 +114,7 @@ import type { KnowledgeEntry, KnowledgeDraft, KnowledgePatch } from '@shared/kno
 import type { DeskLayout, DeviceClass, WorkcentreLayout } from '@shared/deskLayout'
 import type { Decision } from '@shared/decision'
 import type { DeskPopupInfo, DeskPopupMode, PopupRect } from '@shared/deskPopup'
+import type { MacFoldersRect, MacFoldersStatus } from '@shared/macFolders'
 import type { DrmNoticePayload } from '@shared/drm'
 
 // Local-document comment row as returned by the docComments IPC.
@@ -1025,6 +1026,20 @@ const api = {
       ipcRenderer.invoke('session:setKeepSignedIn', keep),
     reportSignedOut: (appId: string, url: string, signal: string): Promise<void> =>
       ipcRenderer.invoke('session:reportSignedOut', appId, url, signal)
+  },
+  // Folders on this Mac (main/macFolders.ts): Mac only; 'unavailable' anywhere else.
+  macFolders: {
+    status: (): Promise<MacFoldersStatus> => ipcRenderer.invoke('macFolders:status'),
+    show: (rect: MacFoldersRect | null): Promise<MacFoldersStatus> => ipcRenderer.invoke('macFolders:show', rect),
+    hide: (): Promise<MacFoldersStatus> => ipcRenderer.invoke('macFolders:hide'),
+    /** A picture of the folders (a data URL), then they step aside for what covers them. */
+    cover: (): Promise<string | null> => ipcRenderer.invoke('macFolders:cover'),
+    restart: (rect: MacFoldersRect | null): Promise<MacFoldersStatus> => ipcRenderer.invoke('macFolders:restart', rect),
+    onChanged: (cb: (s: MacFoldersStatus) => void): (() => void) => {
+      const handler = (_: unknown, s: MacFoldersStatus): void => cb(s)
+      ipcRenderer.on('macFolders:changed', handler)
+      return () => ipcRenderer.removeListener('macFolders:changed', handler)
+    }
   },
   deskPopups: {
     list: (): Promise<DeskPopupInfo[]> => ipcRenderer.invoke('deskPopup:list'),

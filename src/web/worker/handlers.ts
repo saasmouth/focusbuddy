@@ -121,6 +121,7 @@ import type { AiChatConversationContext, AiChatMode, ActionProposal, AnswerGroun
 import type { WorkingCalendar } from '@shared/workingCalendar'
 import type { PostInput } from '../../main/notifications/substrate'
 import type { DirectoryPerson } from '../../main/peopleDirectory'
+import { MAC_FOLDERS_UNAVAILABLE } from '@shared/macFolders'
 
 /**
  * Behaviour the desktop's handlers have and these do not, stated once so it can
@@ -161,6 +162,8 @@ const h = (fn: (...a: any[]) => unknown): Handler => fn as Handler
 
 export const HANDLERS: Record<string, Handler> = {
   // ── nodes ────────────────────────────────────────────────────────────────
+  // Folders on this Mac is the Mac app's (main/macFolders.ts): in the browser there is no such place, said plainly.
+  'macFolders:status': h(() => MAC_FOLDERS_UNAVAILABLE),
   'nodes:list': h(() => listNodes()),
   'nodes:get': h((id: string) => getNode(id)),
   'nodes:create': h((draft: never, origin?: string) => byOrigin(origin, () => createNode(draft))),
