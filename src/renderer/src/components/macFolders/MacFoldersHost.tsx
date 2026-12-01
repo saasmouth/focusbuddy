@@ -23,17 +23,18 @@ interface Covers {
 }
 
 const PASSING = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], [aria-modal="true"]'
-const GRID = 7
+/** Where the slot is sampled, across and down: its middle, and close to every edge (a corner button sits there). */
+const AT = [0.015, 0.08, 0.2, 0.35, 0.5, 0.65, 0.8, 0.92, 0.985]
 
-/** Sample the slot on a grid; each point something else is on top at names a cover (its outermost element over the slot). */
+/** Sample the slot on a 9 x 9 grid reaching its edges; each point something else is on top at names a cover (its outermost element over the slot). */
 function coversOf(slot: HTMLElement): Covers {
   const r = slot.getBoundingClientRect()
   const found = new Set<Element>()
   let passing = false
-  for (let i = 0; i < GRID; i++)
-    for (let j = 0; j < GRID; j++) {
-      const x = r.left + (r.width * (i + 0.5)) / GRID
-      const y = r.top + (r.height * (j + 0.5)) / GRID
+  for (const fx of AT)
+    for (const fy of AT) {
+      const x = r.left + r.width * fx
+      const y = r.top + r.height * fy
       let at = document.elementFromPoint(x, y)
       if (!at) {
         passing = true
