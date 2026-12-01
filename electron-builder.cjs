@@ -90,22 +90,6 @@ if (!hasNotaryCreds && buildsMac) {
   console.warn('[electron-builder] SKIP_SIGNING_CHECK=1: building AD-HOC on purpose (not notarised).')
 }
 
-// Folders on this Mac: a Mac build must carry the pinned files host whole, and a Developer ID build its helper
-// signed by scripts/lite-files-host.mjs --sign (electron-builder leaves it alone: mac.signIgnore).
-function macFoldersSigningCheck() {
-  if (!buildsMac) return
-  const { spawnSync } = require('node:child_process')
-  const v = spawnSync(process.execPath, [require('node:path').join(__dirname, 'scripts', 'lite-files-host.mjs'), '--verify'], { encoding: 'utf8' })
-  if (v.status !== 0) throw new Error(`[electron-builder] Folders on this Mac: ${(v.stderr || v.stdout).trim()}`)
-  if (!hasNotaryCreds) return
-  const helper = require('node:path').join(__dirname, 'resources', 'lite-files-host', 'bin', 'plexiilite-helper')
-  const info = spawnSync('codesign', ['-dvv', helper], { encoding: 'utf8' }).stderr || ''
-  if (!/Authority=Developer ID Application/.test(info) || !/Timestamp=/.test(info)) {
-    throw new Error('[electron-builder] Folders on this Mac: sign the helper first (npm run lite-files-host:sign): a Developer ID build skips it')
-  }
-}
-macFoldersSigningCheck()
-
 const macSigning = hasNotaryCreds
   ? {
       hardenedRuntime: true,
@@ -350,7 +334,7 @@ module.exports = {
     // Windows and Linux builds carry none of it.
     extraResources: [{ from: 'resources/lite-files-host', to: 'lite-files-host' }],
     // The helper is signed by scripts/lite-files-host.mjs --sign, with NO entitlements; electron-builder would give it
-    // the app's (and sign a universal build's two halves apart). macFoldersSigningCheck below refuses a Developer ID
+    // the app's (and sign a universal build's two halves apart). build/mac-folders-check.cjs (beforePack) refuses a Developer ID
     // build whose helper isn't signed that way.
     signIgnore: ['lite-files-host/bin/plexiilite-helper$'],
     // Plexii brand icon (build/icon.icns, generated from the wordmark). Replaces
@@ -467,6 +451,12 @@ module.exports = {
   // Always runs: fuses harden the binary and MUST be flipped before signing,
   // because flipping one rewrites bytes and invalidates a prior signature. The
   // hook itself decides whether an ad-hoc signature is needed afterwards.
+  // Folders on this Mac: a Mac build carries the pinned files host whole, and a Developer ID build its helper signed
+  // first (build/mac-folders-check.cjs). At pack time, not when this config is loaded.
+  beforePack: async (context) => {
+    const { checkMacFolders } = require('./build/mac-folders-check.cjs')
+    console.log(`[electron-builder] Folders on this Mac: ${checkMacFolders({ platform: context.electronPlatformName, developerId: hasNotaryCreds })}`)
+  },
   afterPack: 'build/harden.cjs',
 
   // Windows only: the VMP (Widevine) signature has to come AFTER Authenticode
