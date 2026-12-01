@@ -149,6 +149,19 @@ jobs:
 
       # The hook already ran verify-pkg; this puts the outcome in the run log
       # and fails if the app inside the installer is not production-signed.
+      - name: Folders on this Mac stays out of Windows
+        # Folders on this Mac (src/main/macFolders.ts) is the Mac app's: nothing of it is packed for Windows, and on
+        # Windows itself it is unavailable, with no lite:// scheme and nothing of its engine loaded (the unit test,
+        # here on win32 for real).
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -e release/win-unpacked/resources/lite-files-host ]; then
+            echo "::error::lite-files-host was packed into the Windows build"
+            exit 1
+          fi
+          npx vitest run tests/unit/macFolders.test.ts tests/unit/macFoldersBuildCheck.test.ts
+
       - name: Check the VMP signature
         shell: bash
         run: |
