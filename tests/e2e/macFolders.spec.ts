@@ -8,6 +8,7 @@
 //   MF-3  Plexii's Edit › Undo, with the folders at the keyboard, is the folders' file Undo
 //   MF-4  something of Plexii's over the slot: the folders step aside (a picture in their place), and come back
 //   MF-5  the folders' page is refused by Plexii's own channels (it has no window.api, and can't borrow one)
+//   MF-6  a card that stays over part of the slot: the folders keep clear of it, and stay in use
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -35,7 +36,7 @@ interface Opened {
   dispose(): Promise<void>
 }
 
-type Hook = { __macFolders: { status(): { state: string; reason: string | null }; problems(): string[]; visible(): boolean; bounds(): { width: number; height: number } | null } }
+type Hook = { __macFolders: { status(): { state: string; reason: string | null }; problems(): string[]; visible(): boolean; bounds(): { x: number; y: number; width: number; height: number } | null } }
 
 async function openFolders(env: Record<string, string> = {}): Promise<Opened> {
   const root = fixture()
@@ -95,15 +96,17 @@ test('MF-1 Files › On this Mac: PlexiiLite’s rooms over the slot, on the fix
     const b = await app.evaluate(() => (globalThis as unknown as Hook).__macFolders.bounds())
     expect(await app.evaluate(() => (globalThis as unknown as Hook).__macFolders.visible())).toBe(true)
     const zoom = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.getZoomFactor())
+    // Inside the slot, its full width; its full height unless a card of Plexii's stays over part of it (MF-6).
     expect(Math.abs(b!.width - Math.round(slot!.width * zoom))).toBeLessThanOrEqual(1)
-    expect(Math.abs(b!.height - Math.round(slot!.height * zoom))).toBeLessThanOrEqual(1)
+    expect(b!.height).toBeLessThanOrEqual(Math.round(slot!.height * zoom) + 1)
+    expect(b!.height).toBeGreaterThanOrEqual(Math.round(slot!.height * zoom * 0.4))
     // The room's keys work in it (PlexiiLite's own, without its menu bar).
     await page.locator('.lite-shell').click({ position: { x: 600, y: 300 } }).catch(() => undefined)
     await page.keyboard.press('Meta+4')
     await expect(page.locator('[data-list-view]')).toBeVisible()
     // No AI, terminal, browser, Plexii links in it (PlexiiLite's own host mode; held in full by its engine-host spec).
-    await expect(page.getByRole('button', { name: 'AI' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Terminal' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'AI', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Terminal', exact: true })).toHaveCount(0)
     await expect(page.locator('[data-plexii-foot]')).toHaveCount(0)
     // Nothing refused, nothing failed.
     expect(await app.evaluate(() => (globalThis as unknown as Hook).__macFolders.problems())).toEqual([])
@@ -196,6 +199,37 @@ test('MF-5 the folders’ page has no window.api, and Plexii’s own channels re
     expect(await page.evaluate(() => typeof (window as unknown as { api?: unknown }).api)).toBe('undefined')
     // Through PlexiiLite's own bridge it can only name lite:* channels; it has no way to name Plexii's.
     expect(await page.evaluate(() => Object.keys(window.lite).includes('nodes'))).toBe(false)
+  } finally {
+    await o.dispose()
+  }
+})
+
+test('MF-6 a card of Plexii’s that stays over part of the slot (a notice): the folders keep clear of it, and stay in use', async () => {
+  const o = await openFolders()
+  try {
+    const { app, window } = o
+    const zoom = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.getZoomFactor())
+    const heightNow = async (): Promise<number> => (await app.evaluate(() => (globalThis as unknown as Hook).__macFolders.bounds()))?.height ?? 0
+    // Where they are before (Plexii's own notice cards may already keep them clear of something).
+    const before = await heightNow()
+    // A card over the lower part of the slot (no menu, no dialog: it stays).
+    const card = await window.evaluate(() => {
+      const slot = document.querySelector('[data-testid="mac-folders-slot"]')!.getBoundingClientRect()
+      const top = slot.top + slot.height * 0.55
+      const d = document.createElement('div')
+      d.id = 'mf-card'
+      d.style.cssText = `position:fixed;left:${slot.left + slot.width / 3}px;top:${top}px;width:${slot.width / 3}px;height:${slot.bottom - 20 - top}px;z-index:9999;background:#fff`
+      document.body.appendChild(d)
+      return { top, slotTop: slot.top }
+    })
+    await expect.poll(heightNow, { timeout: 5_000 }).toBeLessThanOrEqual(Math.round((card.top - card.slotTop) * zoom) + 1)
+    expect(await heightNow()).toBeLessThan(before)
+    expect(await app.evaluate(() => (globalThis as unknown as Hook).__macFolders.visible())).toBe(true)
+    const b = await app.evaluate(() => (globalThis as unknown as Hook).__macFolders.bounds())
+    expect(b!.y + b!.height).toBeLessThanOrEqual(Math.round(card.top * zoom) + 1)
+    // The card goes: the folders take back what they had.
+    await window.evaluate(() => document.getElementById('mf-card')!.remove())
+    await expect.poll(heightNow, { timeout: 5_000 }).toBeGreaterThanOrEqual(before - 1)
   } finally {
     await o.dispose()
   }

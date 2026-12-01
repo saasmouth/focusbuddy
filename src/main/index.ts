@@ -49,7 +49,7 @@ import { sweepDocumentChunks, sweepWidgetChunks, sweepChatChunks, sweepFileChunk
 import { sweepDocumentEnrichment, sweepDocumentMemory, sweepEmbeddings, setCoverageSink, signalCoverageChanged } from './ai/localAiSweeps'
 import { runDueReports } from './db/reports'
 import { installMainCrashHandlers, recordCrash } from './db/crashLog'
-import { askMacFoldersBeforeQuit, installMacFoldersFaultHook, isMacFoldersPage, macFoldersCommand, macFoldersQuitCheck, macFoldersSchemes, stopMacFoldersForQuit } from './macFolders'
+import { askMacFoldersBeforeQuit, installMacFoldersFaultHook, isMacFoldersPage, macFoldersCommand, macFoldersHasFocus, macFoldersQuitCheck, macFoldersSchemes, stopMacFoldersForQuit } from './macFolders'
 import { installIpcErrorBoundary } from './ipc/errorBoundary'
 import { startNotificationScheduler } from './notifications/scheduler'
 import { ACTIVE } from '../shared/productDomains'
@@ -399,9 +399,11 @@ function editAction(action: 'cut' | 'copy' | 'paste', win?: Electron.BaseWindow)
 }
 
 function undoRedo(action: 'undo' | 'redo', win?: Electron.BaseWindow): void {
-  const wc = webContents.getFocusedWebContents() ?? BrowserWindow.getFocusedWindow()?.webContents ?? (win instanceof BrowserWindow ? win.webContents : undefined)
+  const focused = webContents.getFocusedWebContents()
+  // Folders on this Mac with the keyboard: its file Undo and Redo (macFolders.ts knows from its page's own focus).
+  if ((focused ? isMacFoldersPage(focused) : macFoldersHasFocus()) && macFoldersCommand(action)) return
+  const wc = focused ?? BrowserWindow.getFocusedWindow()?.webContents ?? (win instanceof BrowserWindow ? win.webContents : undefined)
   if (!wc || wc.isDestroyed()) return
-  if (isMacFoldersPage(wc) && macFoldersCommand(action)) return
   wc[action]()
 }
 

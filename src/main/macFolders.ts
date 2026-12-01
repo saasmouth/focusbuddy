@@ -110,6 +110,7 @@ let rect: MacFoldersRect | null = null
 let status: MacFoldersStatus = MAC_FOLDERS_UNAVAILABLE
 let quitApproved = false
 const wiredWindows = new WeakSet<BrowserWindow>()
+let foldersFocused = false
 const problems: string[] = []
 
 function setStatus(next: MacFoldersStatus): void {
@@ -186,6 +187,14 @@ function makeView(win: BrowserWindow, e: LiteEngine): WebContentsView {
     }
   })
   const wc = v.webContents
+  // Whether the folders have the keyboard, from their own page's focus (Edit › Undo and Redo go to them then). Not
+  // webContents.getFocusedWebContents(): that is null while Plexii isn't the active app, as in a background window.
+  wc.on('focus', () => {
+    if (view === v) foldersFocused = true
+  })
+  wc.on('blur', () => {
+    if (view === v) foldersFocused = false
+  })
   // Links leave for the person's browser, never a window of Plexii's (PlexiiLite's own rule).
   wc.setWindowOpenHandler(() => ({ action: 'deny' }))
   wc.on('will-navigate', (ev, url) => {
@@ -215,6 +224,7 @@ function makeView(win: BrowserWindow, e: LiteEngine): WebContentsView {
 function removeView(): void {
   const v = view
   view = null
+  foldersFocused = false
   if (!v) return
   try {
     if (host && !host.isDestroyed()) host.contentView.removeChildView(v)
@@ -327,6 +337,11 @@ export function restartMacFolders(win: BrowserWindow, r: MacFoldersRect | null):
 /** Whether `wc` is the folders' page (the Edit menu's Undo and Redo go to the engine then). */
 export function isMacFoldersPage(wc: WebContents | null | undefined): boolean {
   return !!wc && !!view && wc === view.webContents
+}
+
+/** Whether the folders' page has the keyboard (its own focus and blur say). */
+export function macFoldersHasFocus(): boolean {
+  return foldersFocused && !!view && !view.webContents.isDestroyed()
 }
 
 /** One of the room's commands (PlexiiLite's own keys), as its menu would send it. */

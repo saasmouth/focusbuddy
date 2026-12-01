@@ -2,38 +2,50 @@ import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
 import type { MacFoldersRect } from '@shared/macFolders'
 import Icon from '../Icon'
 import { useMacFolders, wireMacFolders } from '../../stores/macFolders'
+import { clearRect } from './clearRect'
 
 // The slot Folders on this Mac draws into (main/macFolders.ts). Its page is a
 // native view over Plexii's window: native views paint above the page, so this
 // keeps an empty slot and tells main where it is, and main places the folders
 // exactly over it (as deskPopups does for sign-in cards).
 //
-// Something of Plexii's own over the slot (a menu, a dialog, the command palette,
-// a notice) would be hidden under the native view. So while anything else is the
-// top element anywhere over the slot, the folders step aside (hidden) and the
-// slot shows the picture main took of them a moment before: nothing blinks, and
-// what covers the slot is seen. They come back the moment it goes.
+// Something of Plexii's own over the slot would be hidden under the native view.
+// A passing cover (a menu, a dialog, the command palette, a tooltip): the folders
+// step aside (hidden) and the slot shows the picture main took of them a moment
+// before, so nothing blinks and the cover is seen; they come back the moment it
+// goes. A cover that stays (a notice card): the folders keep to the largest part
+// of the slot clear of it (clearRect), so they can still be used beside it.
 
-/** Points across the slot that must all be the slot itself for the folders to show. */
-const PROBES: [number, number][] = [
-  [0.5, 0.5],
-  [0.08, 0.08],
-  [0.92, 0.08],
-  [0.08, 0.92],
-  [0.92, 0.92],
-  [0.5, 0.08],
-  [0.5, 0.92],
-  [0.08, 0.5],
-  [0.92, 0.5]
-]
+/** What of Plexii's is over the slot: the covers' rects, and whether any is a passing one (a menu, a dialog…). */
+interface Covers {
+  rects: DOMRect[]
+  passing: boolean
+}
 
-function covered(slot: HTMLElement): boolean {
+const PASSING = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], [aria-modal="true"]'
+const GRID = 7
+
+/** Sample the slot on a grid; each point something else is on top at names a cover (its outermost element over the slot). */
+function coversOf(slot: HTMLElement): Covers {
   const r = slot.getBoundingClientRect()
-  for (const [fx, fy] of PROBES) {
-    const at = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy)
-    if (!at || !(at === slot || slot.contains(at))) return true
-  }
-  return false
+  const found = new Set<Element>()
+  let passing = false
+  for (let i = 0; i < GRID; i++)
+    for (let j = 0; j < GRID; j++) {
+      const x = r.left + (r.width * (i + 0.5)) / GRID
+      const y = r.top + (r.height * (j + 0.5)) / GRID
+      let at = document.elementFromPoint(x, y)
+      if (!at) {
+        passing = true
+        continue
+      }
+      if (at === slot || slot.contains(at)) continue
+      if (at.closest(PASSING)) passing = true
+      // The cover as a whole: up to the outermost element that still doesn't hold the slot.
+      while (at.parentElement && !at.parentElement.contains(slot) && at.parentElement !== document.body) at = at.parentElement
+      found.add(at)
+    }
+  return { rects: [...found].map((e) => e.getBoundingClientRect()), passing }
 }
 
 export default function MacFoldersHost(): JSX.Element | null {
@@ -54,9 +66,11 @@ export default function MacFoldersHost(): JSX.Element | null {
       frame = 0
       if (!live) return
       const r = slot.getBoundingClientRect()
+      // Something passing over the slot (a menu, a dialog): the folders step aside for it. Something that stays (a
+      // notice card): they keep to the largest part of the slot clear of it, when that is enough to work in.
       // (A window out of sight paints no view at all: being hidden is no reason to step aside, or to not start.)
-      const hide = r.width < 2 || r.height < 2 || covered(slot)
-      const rect: MacFoldersRect | null = hide ? null : { x: r.left, y: r.top, width: r.width, height: r.height }
+      const covers = r.width < 2 || r.height < 2 ? null : coversOf(slot)
+      const rect: MacFoldersRect | null = !covers || covers.passing ? null : clearRect(r, covers.rects)
       const key = rect ? `${Math.round(rect.x)},${Math.round(rect.y)},${Math.round(rect.width)},${Math.round(rect.height)}` : 'hidden'
       if (key === last.current) return
       const wasShown = last.current !== '' && last.current !== 'hidden'
