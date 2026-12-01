@@ -54,7 +54,8 @@ export default function MacFoldersHost(): JSX.Element | null {
       frame = 0
       if (!live) return
       const r = slot.getBoundingClientRect()
-      const hide = r.width < 2 || r.height < 2 || covered(slot) || document.visibilityState === 'hidden'
+      // (A window out of sight paints no view at all: being hidden is no reason to step aside, or to not start.)
+      const hide = r.width < 2 || r.height < 2 || covered(slot)
       const rect: MacFoldersRect | null = hide ? null : { x: r.left, y: r.top, width: r.width, height: r.height }
       const key = rect ? `${Math.round(rect.x)},${Math.round(rect.y)},${Math.round(rect.width)},${Math.round(rect.height)}` : 'hidden'
       if (key === last.current) return
@@ -77,7 +78,6 @@ export default function MacFoldersHost(): JSX.Element | null {
     mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'open', 'hidden', 'data-state'] })
     window.addEventListener('resize', soon)
     window.addEventListener('scroll', soon, true)
-    document.addEventListener('visibilitychange', soon)
     // Belt and braces: a cover that changes nothing observed (a transform) is caught within a quarter second.
     const tick = window.setInterval(soon, 250)
     report()
@@ -88,7 +88,6 @@ export default function MacFoldersHost(): JSX.Element | null {
       mo.disconnect()
       window.removeEventListener('resize', soon)
       window.removeEventListener('scroll', soon, true)
-      document.removeEventListener('visibilitychange', soon)
       window.clearInterval(tick)
       last.current = ''
       void window.api.macFolders.hide()

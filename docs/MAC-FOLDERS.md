@@ -103,7 +103,11 @@ specs below.
   - The step checks that the pristine helper matches the pin, signs it, checks
     the signature (no entitlements, the authority, the timestamp, the runtime
     flag, `--verify --strict`), and records the signed file in the manifest
-    (`helperSigned`).
+    (`helperSigned`: `builtSha256`, the as-built hash it checked before signing;
+    `signedSha256` and `signedBytes`, the file it made).
+  - Nothing compares hashes after stripping a signature: what stripping leaves
+    depends on the signature, so that check is unsound (seen red on an ad hoc
+    re-sign). The manifest holds each file's as-built hash only.
   - `--verify` then accepts exactly that file, or the pristine one, and nothing
     else.
 - **Why electron-builder skips it** (`mac.signIgnore`):

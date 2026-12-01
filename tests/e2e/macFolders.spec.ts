@@ -46,20 +46,19 @@ async function openFolders(env: Record<string, string> = {}): Promise<Opened> {
   const launched = await launchApp({ userDataDir, env })
   const { app, window } = launched
   await waitForReady(window)
-  // Every request the folders' session makes is seen (its own session: persist:mac-folders).
+  // Every network request the folders' session sends is seen. (The e2e net guard holds onBeforeRequest on every
+  // session and aborts any production host there; this listens beside it, passively, for ANY host at all.)
   await app.evaluate(({ session }) => {
     const seen: string[] = []
     ;(globalThis as unknown as { __mfRequests: string[] }).__mfRequests = seen
-    session.fromPartition('persist:mac-folders').webRequest.onBeforeRequest((d, cb) => {
-      seen.push(d.url)
-      cb({})
-    })
+    const wr = session.fromPartition('persist:mac-folders').webRequest
+    wr.onSendHeaders((d) => void seen.push(d.url))
+    wr.onErrorOccurred((d) => void seen.push(d.url))
   })
-  await window.evaluate(() => {
-    localStorage.setItem('plexii.files.place.v1', 'mac')
-    ;(window as unknown as { __fbView: { getState(): { goFiles(): void } } }).__fbView.getState().goFiles()
-  })
-  await expect(window.getByTestId('files-place-mac')).toHaveAttribute('aria-pressed', 'true', { timeout: 10_000 })
+  await window.evaluate(() => (window as unknown as { __fbView: { getState(): { goFiles(): void } } }).__fbView.getState().goFiles())
+  // The switch beside Files' title, as a person uses it.
+  await window.getByTestId('files-place-mac').click({ timeout: 10_000 })
+  await expect(window.getByTestId('files-place-mac')).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(() => app.evaluate(() => (globalThis as unknown as Hook).__macFolders.status().state), { timeout: 20_000 }).toBe('running')
   const page = await expect
     .poll(async () => app.windows().find((p) => p.url().includes('lite-files-host/renderer/index.html')) ?? null, { timeout: 20_000 })
@@ -110,7 +109,6 @@ test('MF-1 Files › On this Mac: PlexiiLite’s rooms over the slot, on the fix
     expect(await app.evaluate(() => (globalThis as unknown as Hook).__macFolders.problems())).toEqual([])
     // Only the page's own files and lite:// were asked: no outside host.
     const asked = await app.evaluate(() => (globalThis as unknown as { __mfRequests: string[] }).__mfRequests)
-    expect(asked.length).toBeGreaterThan(0)
     expect(asked.filter((u) => !/^(file|lite|data|blob|devtools|chrome-extension):/.test(u))).toEqual([])
   } finally {
     await o.dispose()

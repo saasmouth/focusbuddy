@@ -64,15 +64,17 @@ export function verifyDir(dir, want = pin) {
 const HELPER = 'bin/plexiilite-helper'
 
 /**
- * Whether the helper is the one PlexiiLite built at the pin: byte for byte, or exactly the file --sign made from it
- * (manifest.helperSigned: written by --sign right after checking the pristine helper and signing it, nothing between).
+ * Whether the helper is the one PlexiiLite built at the pin, by chain of custody, never by a hash taken after
+ * stripping a signature (what stripping leaves depends on the signature: unsound). Either it is byte for byte as
+ * built (the manifest's sha256), or it is exactly the file --sign made: --sign checked the as-built helper against
+ * that same hash (helperSigned.builtSha256), signed it, and recorded the signed file (signedSha256), nothing between.
  */
 function helperIsPinned(p, f, m) {
   const bytes = readFileSync(p)
   const sha = createHash('sha256').update(bytes).digest('hex')
   if (bytes.length === f.bytes && sha === f.sha256) return true
   const signed = m.helperSigned
-  return !!signed && signed.from === f.sha256 && bytes.length === signed.bytes && sha === signed.sha256
+  return !!signed && signed.builtSha256 === f.sha256 && bytes.length === signed.signedBytes && sha === signed.signedSha256
 }
 
 /**
@@ -98,7 +100,7 @@ function sign() {
   if (identity !== '-' && (!/Authority=Developer ID Application/.test(info) || !/Timestamp=/.test(info))) die('the helper is not signed with a Developer ID and a timestamp')
   if (spawnSync('codesign', ['--verify', '--strict', p]).status !== 0) die('the helper’s signature does not verify')
   const bytes = readFileSync(p)
-  m.helperSigned = { from: pinned.sha256, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), identity: identity === '-' ? 'ad hoc' : 'Developer ID' }
+  m.helperSigned = { builtSha256: pinned.sha256, signedBytes: bytes.length, signedSha256: createHash('sha256').update(bytes).digest('hex'), identity: identity === '-' ? 'ad hoc' : 'Developer ID' }
   writeFileSync(file, JSON.stringify(m, null, 2) + '\n')
   verify()
   console.log(`[lite-files-host] helper signed (${m.helperSigned.identity}): hardened runtime${identity === '-' ? '' : ', timestamp'}, no entitlements`)
