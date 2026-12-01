@@ -2,7 +2,7 @@
   "name": "plexii",
   "version": "4.3.56",
   "plexiiLiteFilesHost": {
-    "commit": "e359111fc88732f1339dcd445b7ffa9d93edfcf6"
+    "commit": "da6d059638d0439736fd8b839869500ee6cfec83"
   },
   "private": true,
   "description": "Task-scoped digital work environment for people with ADHD and high distractibility.",
