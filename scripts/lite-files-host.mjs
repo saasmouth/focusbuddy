@@ -13,8 +13,10 @@
 // own entitlements (build/entitlements.mac.plist: JIT, unsigned memory, library validation off, dyld variables,
 // camera, microphone), none of which it needs, and a universal build signs each half apart (two timestamps, two
 // different files the merge refuses). electron-builder.cjs mac.signIgnore leaves it as signed here, and refuses a
-// Developer ID build whose helper isn't. --verify accepts a signed helper only when, its signature taken off, it is
-// byte for byte the helper PlexiiLite built at the pin.
+// Developer ID build whose helper isn't. --verify accepts the pristine helper (its as-built SHA-256 in the manifest),
+// or exactly the file --sign made from it (manifest helperSigned: the as-built hash it checked before signing, the
+// signed file's hash and size), and nothing else. It never hashes a helper with its signature taken off: what
+// stripping leaves depends on the signature, so that check is unsound.
 //
 // The pin is package.json "plexiiLiteFilesHost": { "commit": "<full sha>" }. A build makes a detached worktree
 // of PlexiiLite (PLEXII_LITE_REPO, else ../plexii-lite beside this repo's projects folder) at the pin, clones
